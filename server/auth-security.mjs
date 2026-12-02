@@ -326,8 +326,9 @@ export function requireAuthMiddleware(req, res, next) {
 
   // Check API rate limit on all API requests
   return apiRateLimiter(req, res, () => {
-    // 1) Bearer API Key / MCP token (stateless, no CSRF needed)
-    if (verifyBearerToken(req)) {
+    // 1) Bearer API Key / MCP token (stateless, no CSRF needed) — só na API pública /api/v1.
+    // Antes valia em toda a /api: um token de integração vazado virava acesso de admin.
+    if (req.path.startsWith('/api/v1/') && verifyBearerToken(req)) {
       req.authType = 'bearer';
       return next();
     }
