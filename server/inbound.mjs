@@ -10,6 +10,8 @@ export const AUTO_REPLY_DEFAULTS = {
   enabled: true,
   aiFallback: true,
   cooldownMin: 60,
+  // Espera o cliente parar de digitar antes de a IA responder (0 = responde cada mensagem na hora).
+  aiDebounceSec: 8,
   welcome: {
     enabled: true,
     text: 'Oi, {nome}! 👋 Recebemos sua mensagem e já vamos te atender. Enquanto isso, me conta: como posso te ajudar?',
@@ -43,6 +45,7 @@ export function saveAutoReplyConfig(input = {}) {
     enabled: input.enabled ?? base.enabled,
     aiFallback: input.aiFallback ?? base.aiFallback,
     cooldownMin: Math.max(0, Number(input.cooldownMin ?? base.cooldownMin) || 0),
+    aiDebounceSec: Math.max(0, Math.min(60, Number(input.aiDebounceSec ?? base.aiDebounceSec) || 0)),
     welcome: { ...base.welcome, ...(input.welcome || {}) },
     away: { ...base.away, ...(input.away || {}) },
     keywords: (Array.isArray(input.keywords) ? input.keywords : base.keywords)
@@ -106,6 +109,26 @@ export function pickRuleReply({ text, name, isNew, lastAutoAt }) {
 
 const lastAuto = new Map(); // contactId -> timestamp da última automática de horário
 
+// Cliente que manda várias mensagens seguidas ("oi" / "tudo bem?" / "quanto custa?") recebe UMA
+// resposta da IA, depois de ficar aiDebounceSec sem mandar nada. Cada mensagem nova adia a resposta;
+// a IA lê o histórico, então vê todas.
+// Limite: fica em memória (um processo só); se o servidor reiniciar durante a espera, essa resposta não sai.
+const aiTurn = new Map(); // contactId -> número da última mensagem que agendou resposta
+
+function scheduleAiReply(contactId, text, send, waitMs) {
+  const ticket = (aiTurn.get(contactId) || 0) + 1;
+  aiTurn.set(contactId, ticket);
+  setTimeout(async () => {
+    if (aiTurn.get(contactId) !== ticket) return; // chegou mensagem mais nova: ela responde
+    try {
+      const reply = await processIncomingMessage(contactId, text); // já salva a mensagem da IA
+      if (reply?.replyText) await send(reply.replyText);
+    } catch (err) {
+      console.error('[inbound] falha na resposta da IA:', err?.message || err);
+    }
+  }, waitMs);
+}
+
 /**
  * @param {{ phone: string, name?: string, text: string, waId?: string, send: (text: string) => Promise<any> }} input
  */
@@ -145,9 +168,8 @@ export async function handleInboundMessage({ phone, name, text, waId, send }) {
   const cfg = getAutoReplyConfig();
   const aiCfg = getSetting('ai_config', {});
   if (cfg.aiFallback && aiCfg.autoReply !== false) {
-    const reply = await processIncomingMessage(contact.id, body); // já salva a mensagem da IA
-    if (reply?.replyText) await send(reply.replyText).catch(() => {});
-    return { contactId: contact.id, rule, ai: Boolean(reply?.replyText) };
+    scheduleAiReply(contact.id, body, send, Math.max(0, Number(cfg.aiDebounceSec) || 0) * 1000);
+    return { contactId: contact.id, rule, aiScheduled: true };
   }
   return { contactId: contact.id, rule };
 }

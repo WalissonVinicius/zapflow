@@ -12,6 +12,7 @@ interface AutoReplyConfig {
   enabled: boolean;
   aiFallback: boolean;
   cooldownMin: number;
+  aiDebounceSec: number;
   welcome: { enabled: boolean; text: string };
   away: { enabled: boolean; start: string; end: string; days: number[]; text: string };
   keywords: Keyword[];
@@ -157,6 +158,14 @@ export const AutoReplyPanel: React.FC<{ onClose: () => void; onToast?: (msg: str
               Repetir o aviso no máximo a cada
               <input className="input mono" type="number" min={0} value={cfg.cooldownMin} onChange={(e) => set({ cooldownMin: Number(e.target.value) })} />
               min por contato
+            </label>
+          </section>
+
+          <section className="ar-card">
+            <label className="ar-inline">
+              A IA espera o cliente ficar
+              <input className="input mono" type="number" min={0} max={60} value={cfg.aiDebounceSec ?? 8} onChange={(e) => set({ aiDebounceSec: Number(e.target.value) })} />
+              segundos sem mandar nada e responde tudo de uma vez (0 = responde cada mensagem)
             </label>
           </section>
 
