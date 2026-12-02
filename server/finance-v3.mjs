@@ -528,8 +528,9 @@ export function registerEntryPayment(entryId, { amount, amount_cents, account_id
   const netTarget = Math.max(0, Number(cur.amount_cents) - Number(cur.discount_cents));
   const remaining = Math.max(0, netTarget - Number(cur.paid_cents));
   const payCents = amount_cents !== undefined ? Math.round(Number(amount_cents)) : amount !== undefined && amount !== '' ? toCents(amount) : remaining;
-  if (payCents <= 0) throw new Error('Informe um valor de pagamento maior que zero.');
-  if (payCents > remaining && remaining > 0) {
+  if (remaining === 0) throw new Error('Este lançamento já está quitado.');
+  if (!(payCents > 0)) throw new Error('Informe um valor de pagamento maior que zero.');
+  if (payCents > remaining) {
     throw new Error(`Valor (R$ ${(payCents / 100).toFixed(2)}) excede o saldo em aberto (R$ ${(remaining / 100).toFixed(2)}).`);
   }
 
