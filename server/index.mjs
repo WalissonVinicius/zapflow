@@ -28,6 +28,7 @@ import {
   registerWhatsAppWebhookRoutes,
 } from './whatsapp-dispatcher.mjs';
 import { handleMcpRequest, MCP_TOOLS } from './mcp.mjs';
+import { safeFetch } from './net-guard.mjs';
 import { generatePixCharge } from './pix.mjs';
 import { AUDIO_DIR, getVoiceConfig, getVoiceStudioStatus, synthesizeSpeech } from './voice.mjs';
 import { PUBLIC_API_CATALOG, enrichApiCatalog, getPublicApiAuditSummary } from './api-catalog.mjs';
@@ -851,7 +852,7 @@ app.post('/api/custom-tools/:id/test', async (req, res) => {
       opts.body = bodyTemplate.replaceAll('{{input}}', param);
       if (!headers['Content-Type']) headers['Content-Type'] = 'application/json';
     }
-    const r = await fetch(finalUrl, opts);
+    const { res: r } = await safeFetch(finalUrl, opts); // ferramenta testada pelo painel não alcança a rede interna
     const ms = Date.now() - started;
     const contentType = r.headers.get('content-type') || '';
     if (tool.expectBinary) {
