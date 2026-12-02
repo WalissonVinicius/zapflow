@@ -1815,6 +1815,10 @@ export default function App() {
                                       <img className="chat-img" src={m.meta.imageUrl} alt={m.meta.caption || 'Foto enviada'} />
                                     </a>
                                   </div>
+                                ) : (m.meta as any)?.fileUrl ? (
+                                  <a href={(m.meta as any).fileUrl} target="_blank" rel="noreferrer">
+                                    {m.body}
+                                  </a>
                                 ) : m.meta?.audioUrl ? (
                                   <VoiceMessagePlayer
                                     src={m.meta.audioUrl}

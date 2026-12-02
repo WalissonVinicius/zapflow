@@ -107,9 +107,9 @@ export function pickRuleReply({ text, name, isNew, lastAutoAt }) {
 const lastAuto = new Map(); // contactId -> timestamp da última automática de horário
 
 /**
- * @param {{ phone: string, name?: string, text: string, waId?: string, send: (text: string) => Promise<any> }} input
+ * @param {{ phone: string, name?: string, text: string, waId?: string, send: (text: string) => Promise<any>, meta?: object, skipAutomation?: boolean }} input
  */
-export async function handleInboundMessage({ phone, name, text, waId, send }) {
+export async function handleInboundMessage({ phone, name, text, waId, send, meta = {}, skipAutomation = false }) {
   const clean = String(phone || '').replace(/\D/g, '');
   const body = String(text || '').trim();
   if (!clean || !body) return null;
@@ -129,7 +129,10 @@ export async function handleInboundMessage({ phone, name, text, waId, send }) {
 
   db.prepare(
     "INSERT INTO messages (id, contact_id, sender, agent_name, body, meta_json, created_at) VALUES (?, ?, 'client', NULL, ?, ?, ?)"
-  ).run(uid('msg'), contact.id, body, JSON.stringify(waId ? { waId } : {}), now);
+  ).run(uid('msg'), contact.id, body, JSON.stringify({ ...(waId ? { waId } : {}), ...meta }), now);
+
+  // Mídia sem texto (áudio sem transcrição, foto sem legenda): fica salva para o atendente, sem resposta automática.
+  if (skipAutomation) return { contactId: contact.id, skipped: true };
 
   const rule = pickRuleReply({ text: body, name: contact.name, isNew, lastAutoAt: lastAuto.get(contact.id) });
   if (rule) {
