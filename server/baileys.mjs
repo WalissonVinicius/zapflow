@@ -136,6 +136,16 @@ export async function connectWhatsApp() {
   return getWhatsAppStatus();
 }
 
+// Ao subir o servidor: se há sessão do QR salva, reconecta sem precisar clicar em "Conectar".
+export function hasSavedSession() {
+  return fs.existsSync(path.join(AUTH_DIR, 'creds.json'));
+}
+
+export async function resumeSavedSession() {
+  if (!hasSavedSession()) return getWhatsAppStatus();
+  return connectWhatsApp();
+}
+
 export async function disconnectWhatsApp(wipeSession = false) {
   manualStop = true;
   try {
