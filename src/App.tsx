@@ -203,6 +203,7 @@ export default function App() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [onboardingStart, setOnboardingStart] = useState<'perfil' | 'whatsapp'>('perfil');
   const [data, setData] = useState<BootstrapData | null>(null);
+  const [loadError, setLoadError] = useState('');
   const [consultPrompt, setConsultPrompt] = useState('');
   const [selectedContactId, setSelectedContactId] = useState<string>('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -589,14 +590,22 @@ export default function App() {
 
   const loadBootstrap = async (daysOverride?: number | unknown) => {
     const d = typeof daysOverride === 'number' ? daysOverride : dashDays;
-    const res = await fetch(`/api/bootstrap?days=${d}`);
-    if (res.status === 401) {
-      setAuthUser(null);
-      setData(null);
+    let json: BootstrapData;
+    try {
+      const res = await fetch(`/api/bootstrap?days=${d}`);
+      if (res.status === 401) {
+        setAuthUser(null);
+        setData(null);
+        return;
+      }
+      if (!res.ok) throw new Error(`o servidor respondeu ${res.status}`);
+      json = await res.json();
+    } catch (err) {
+      // Sem isso, a primeira carga que falha deixa a tela presa em "Abrindo o caderno de operações..."
+      setLoadError(err instanceof Error ? err.message : 'erro de rede');
       return;
     }
-    if (!res.ok) return;
-    const json: BootstrapData = await res.json();
+    setLoadError('');
     setData(json);
     setAiProvider(json.aiConfig.provider || 'openai');
     setAiModel(json.aiConfig.model || 'gpt-5-mini');
@@ -887,7 +896,16 @@ export default function App() {
   if (!data) {
     return (
       <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: 'var(--tinta-2)' }}>
-        Abrindo o caderno de operações...
+        {loadError ? (
+          <div role="alert" style={{ display: 'grid', gap: 12, justifyItems: 'center', textAlign: 'center' }}>
+            <span>Não foi possível carregar os dados ({loadError}).</span>
+            <button className="btn btn-acao" type="button" onClick={() => { setLoadError(''); loadBootstrap(); }}>
+              Tentar de novo
+            </button>
+          </div>
+        ) : (
+          'Abrindo o caderno de operações...'
+        )}
       </div>
     );
   }
