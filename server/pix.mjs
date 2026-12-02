@@ -27,8 +27,32 @@ function crc16ccitt(payload) {
   return crc.toString(16).toUpperCase().padStart(4, '0');
 }
 
+function isValidCpf(d) {
+  if (!/^\d{11}$/.test(d) || new Set(d).size === 1) return false;
+  const digit = (len) => {
+    const sum = [...d.slice(0, len)].reduce((acc, n, i) => acc + Number(n) * (len + 1 - i), 0);
+    return ((sum * 10) % 11) % 10;
+  };
+  return digit(9) === Number(d[9]) && digit(10) === Number(d[10]);
+}
+
+// A chave vai crua para o BR Code, então precisa estar no formato do DICT:
+// CPF/CNPJ só números, telefone +55DDDNÚMERO, e-mail e chave aleatória em minúsculas.
+export function normalizePixKey(raw) {
+  const key = String(raw || '').trim();
+  if (!key) return '';
+  if (key.includes('@')) return key.toLowerCase();
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key)) return key.toLowerCase();
+  const digits = key.replace(/\D/g, '');
+  if (digits.length === 14) return digits; // CNPJ
+  if (digits.length === 11) return isValidCpf(digits) && !key.startsWith('+') ? digits : `+55${digits}`; // CPF ou celular sem +55
+  if (digits.length === 13 && digits.startsWith('55')) return `+${digits}`; // celular com 55
+  if (digits.length === 10) return `+55${digits}`; // fixo com DDD
+  return key;
+}
+
 export async function generatePixCharge({ key, merchantName, city, amount, txid = 'ZAPFLOW', description = '' }) {
-  const cleanKey = String(key || '').trim();
+  const cleanKey = normalizePixKey(key);
   if (!cleanKey) {
     return { ok: false, error: 'Configure sua chave Pix em Conexões antes de gerar cobranças.' };
   }
