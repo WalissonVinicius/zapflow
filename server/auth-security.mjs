@@ -256,9 +256,9 @@ function isAllowedOrigin(origin, req) {
         if (new URL(configuredUrl).origin === u.origin) return true;
       } catch {}
     }
-    const h = u.hostname.toLowerCase();
-    if (h === 'localhost' || h === '127.0.0.1' || h === '::1') return true;
-    if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(h)) return true;
+    // Antes também liberava qualquer origem em localhost ou rede privada: qualquer outro app
+    // ou página nessas origens lia a API e mandava POST com a sessão do admin.
+    // Acesso pela rede local continua funcionando, porque a origem é o mesmo host da requisição.
     return false;
   } catch {
     return false;
