@@ -12,6 +12,7 @@ interface AutoReplyConfig {
   enabled: boolean;
   aiFallback: boolean;
   cooldownMin: number;
+  humanPauseHours: number;
   welcome: { enabled: boolean; text: string };
   away: { enabled: boolean; start: string; end: string; days: number[]; text: string };
   keywords: Keyword[];
@@ -157,6 +158,14 @@ export const AutoReplyPanel: React.FC<{ onClose: () => void; onToast?: (msg: str
               Repetir o aviso no máximo a cada
               <input className="input mono" type="number" min={0} value={cfg.cooldownMin} onChange={(e) => set({ cooldownMin: Number(e.target.value) })} />
               min por contato
+            </label>
+          </section>
+
+          <section className="ar-card">
+            <label className="ar-inline">
+              Quando um atendente responde, pausar a IA e as respostas automáticas daquele contato por
+              <input className="input mono" type="number" min={0} max={720} value={cfg.humanPauseHours ?? 12} onChange={(e) => set({ humanPauseHours: Number(e.target.value) })} />
+              horas (0 = não pausar)
             </label>
           </section>
 

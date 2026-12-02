@@ -6,10 +6,17 @@ import { processIncomingMessage } from './ai.mjs';
 
 const FUSO = 'America/Sao_Paulo';
 
+// Até quando as respostas automáticas (regras e IA) ficam pausadas neste contato.
+try {
+  db.exec('ALTER TABLE contacts ADD COLUMN ai_paused_until TEXT');
+} catch {}
+
 export const AUTO_REPLY_DEFAULTS = {
   enabled: true,
   aiFallback: true,
   cooldownMin: 60,
+  // Quando um atendente responde, a automação para neste contato por esse tempo (0 = não pausa).
+  humanPauseHours: 12,
   welcome: {
     enabled: true,
     text: 'Oi, {nome}! 👋 Recebemos sua mensagem e já vamos te atender. Enquanto isso, me conta: como posso te ajudar?',
@@ -43,6 +50,7 @@ export function saveAutoReplyConfig(input = {}) {
     enabled: input.enabled ?? base.enabled,
     aiFallback: input.aiFallback ?? base.aiFallback,
     cooldownMin: Math.max(0, Number(input.cooldownMin ?? base.cooldownMin) || 0),
+    humanPauseHours: Math.max(0, Math.min(720, Number(input.humanPauseHours ?? base.humanPauseHours) || 0)),
     welcome: { ...base.welcome, ...(input.welcome || {}) },
     away: { ...base.away, ...(input.away || {}) },
     keywords: (Array.isArray(input.keywords) ? input.keywords : base.keywords)
@@ -106,6 +114,24 @@ export function pickRuleReply({ text, name, isNew, lastAutoAt }) {
 
 const lastAuto = new Map(); // contactId -> timestamp da última automática de horário
 
+/** Atendente assumiu a conversa: regras e IA param de responder este contato por `hours` horas. */
+export function pauseAutomation(contactId, hours = getAutoReplyConfig().humanPauseHours) {
+  const h = Number(hours) || 0;
+  if (h <= 0) return null;
+  const until = new Date(Date.now() + h * 3600_000).toISOString();
+  db.prepare('UPDATE contacts SET ai_paused_until = ? WHERE id = ?').run(until, contactId);
+  return until;
+}
+
+/** Devolve a conversa para a automação. */
+export function resumeAutomation(contactId) {
+  db.prepare('UPDATE contacts SET ai_paused_until = NULL WHERE id = ?').run(contactId);
+}
+
+export function isAutomationPaused(contact) {
+  return Boolean(contact?.ai_paused_until && Date.parse(contact.ai_paused_until) > Date.now());
+}
+
 /**
  * @param {{ phone: string, name?: string, text: string, waId?: string, send: (text: string) => Promise<any> }} input
  */
@@ -130,6 +156,9 @@ export async function handleInboundMessage({ phone, name, text, waId, send }) {
   db.prepare(
     "INSERT INTO messages (id, contact_id, sender, agent_name, body, meta_json, created_at) VALUES (?, ?, 'client', NULL, ?, ?, ?)"
   ).run(uid('msg'), contact.id, body, JSON.stringify(waId ? { waId } : {}), now);
+
+  // Conversa com um atendente: a mensagem fica salva, mas nada responde por cima dele.
+  if (isAutomationPaused(contact)) return { contactId: contact.id, paused: true };
 
   const rule = pickRuleReply({ text: body, name: contact.name, isNew, lastAutoAt: lastAuto.get(contact.id) });
   if (rule) {

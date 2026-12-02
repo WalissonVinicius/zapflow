@@ -1732,6 +1732,33 @@ export default function App() {
                         <span className="selo selo-ok" style={{ fontSize: 11.5 }}>
                           {commercialStages.find((s) => s.id === selectedContact.stage)?.label || selectedContact.stage}
                         </span>
+                        {(() => {
+                          const until = selectedContact.ai_paused_until;
+                          const paused = Boolean(until && Date.parse(until) > Date.now());
+                          const toggle = async () => {
+                            const r = await fetch(`/api/contacts/${selectedContact.id}/automation`, {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ paused: !paused }),
+                            });
+                            if (!r.ok) return showToast('Não foi possível mudar a automação desta conversa.');
+                            await loadBootstrap();
+                            showToast(paused ? 'Conversa devolvida para a IA.' : 'IA e respostas automáticas pausadas nesta conversa.');
+                          };
+                          return (
+                            <button
+                              className={`btn ${paused ? 'btn-quieto selo-alerta' : 'btn-quieto'}`}
+                              type="button"
+                              style={{ minHeight: 34, padding: '4px 10px', fontSize: 12.5 }}
+                              onClick={toggle}
+                              title={paused ? 'Atendente na conversa: a IA não responde até esse horário.' : 'Parar a IA e as respostas automáticas nesta conversa.'}
+                            >
+                              {paused
+                                ? `IA pausada até ${new Date(until!).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · Devolver para IA`
+                                : 'Pausar IA'}
+                            </button>
+                          );
+                        })()}
                       </div>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                         <button className="btn" type="button" style={{ minHeight: 34, padding: '4px 11px', fontSize: 12.5 }} onClick={() => setShowPixBar((v) => !v)}>
