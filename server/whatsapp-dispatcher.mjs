@@ -211,7 +211,7 @@ export function registerWhatsAppWebhookRoutes(app, { onIncomingMessage }) {
               if (!from || !text) continue;
               const contactName = contacts.find((c) => cleanDigits(c.wa_id) === from)?.profile?.name || from;
               if (typeof onIncomingMessage === 'function') {
-                await onIncomingMessage({ phone: from, name: contactName, text, provider: 'meta' });
+                await onIncomingMessage({ phone: from, name: contactName, text, waId: msg.id, provider: 'meta' });
               }
             }
           }
@@ -233,6 +233,7 @@ export function registerWhatsAppWebhookRoutes(app, { onIncomingMessage }) {
           phone,
           name: body.pushName || body.senderName || phone,
           text: String(text),
+          waId: body.data?.key?.id || body.messageId || body.id || undefined,
           provider: getActiveWhatsAppProvider(),
         });
       }

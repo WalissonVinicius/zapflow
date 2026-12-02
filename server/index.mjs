@@ -354,8 +354,8 @@ app.post('/api/whatsapp/connect', async (_req, res) => res.json(await connectWha
 app.post('/api/whatsapp/disconnect', async (req, res) => res.json(await disconnectWhatsApp(Boolean(req.body?.wipe))));
 
 registerWhatsAppWebhookRoutes(app, {
-  onIncomingMessage: ({ phone, name, text }) =>
-    handleInboundMessage({ phone, name, text, send: (reply) => sendWhatsAppText(phone, reply) }),
+  onIncomingMessage: ({ phone, name, text, waId }) =>
+    handleInboundMessage({ phone, name, text, waId, send: (reply) => sendWhatsAppText(phone, reply) }),
 });
 
 // --- Resposta automática por regras ---

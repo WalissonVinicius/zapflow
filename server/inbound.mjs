@@ -6,6 +6,9 @@ import { processIncomingMessage } from './ai.mjs';
 
 const FUSO = 'America/Sao_Paulo';
 
+// Busca rápida pelo id da mensagem no WhatsApp, para ignorar reentregas.
+db.exec("CREATE INDEX IF NOT EXISTS idx_messages_wa_id ON messages (json_extract(meta_json, '$.waId'))");
+
 export const AUTO_REPLY_DEFAULTS = {
   enabled: true,
   aiFallback: true,
@@ -113,6 +116,11 @@ export async function handleInboundMessage({ phone, name, text, waId, send }) {
   const clean = String(phone || '').replace(/\D/g, '');
   const body = String(text || '').trim();
   if (!clean || !body) return null;
+  // A Meta reenvia o webhook quando não recebe 200 a tempo, e o Baileys pode reentregar
+  // mensagens ao reconectar: a mesma mensagem não pode ser salva nem respondida duas vezes.
+  if (waId && db.prepare("SELECT 1 FROM messages WHERE json_extract(meta_json, '$.waId') = ? LIMIT 1").get(waId)) {
+    return { duplicate: true };
+  }
   const now = new Date().toISOString();
 
   let contact = db.prepare('SELECT * FROM contacts WHERE phone = ?').get(clean);
