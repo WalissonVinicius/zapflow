@@ -270,13 +270,19 @@ export function registerFinanceV3Routes(app) {
     const ch = db.prepare('SELECT * FROM fin_pix_charges WHERE id = ?').get(req.params.id);
     if (!ch) return res.status(404).json({ ok: false, error: 'Cobrança Pix não encontrada.' });
     const b = req.body || {};
-    const payCents = b.amount !== undefined && b.amount !== '' ? toCents(b.amount) : Math.max(0, Number(ch.amount_cents) - Number(ch.paid_cents));
-    if (payCents <= 0) return res.status(400).json({ ok: false, error: 'Cobrança já liquidada ou valor inválido.' });
+    const remaining = Math.max(0, Number(ch.amount_cents) - Number(ch.paid_cents));
+    if (remaining === 0) return res.status(400).json({ ok: false, error: 'Cobrança já liquidada.' });
+    const payCents = b.amount !== undefined && b.amount !== '' ? toCents(b.amount) : remaining;
+    if (!(payCents > 0)) return res.status(400).json({ ok: false, error: 'Valor de confirmação inválido.' });
+    if (payCents > remaining) {
+      return res.status(400).json({ ok: false, error: `Valor (R$ ${fromCents(payCents).toFixed(2)}) maior que o saldo da cobrança (R$ ${fromCents(remaining).toFixed(2)}).` });
+    }
 
     const now = new Date().toISOString();
     const nextPaid = Number(ch.paid_cents) + payCents;
     const nextStatus = nextPaid >= Number(ch.amount_cents) ? 'confirmed' : 'partial';
 
+    // Sem o pagamento no lançamento, a cobrança não pode virar "confirmada": o caixa ficaria errado.
     if (ch.entry_id) {
       try {
         registerEntryPayment(ch.entry_id, {
@@ -285,7 +291,9 @@ export function registerFinanceV3Routes(app) {
           note: b.note || 'Confirmação manual auditável de Pix',
           actor: 'owner',
         });
-      } catch {}
+      } catch (err) {
+        return res.status(409).json({ ok: false, error: `Não foi possível registrar o pagamento no lançamento: ${err.message}` });
+      }
     }
 
     db.prepare('UPDATE fin_pix_charges SET paid_cents = ?, status = ?, confirmed_at = ?, confirmation_source = ?, updated_at = ? WHERE id = ?').run(
