@@ -107,6 +107,35 @@ export function pickRuleReply({ text, name, isNew, lastAutoAt }) {
 const lastAuto = new Map(); // contactId -> timestamp da última automática de horário
 
 /**
+ * Mensagem que o atendente mandou direto do celular (fora do ZapFlow). Entra na conversa
+ * como resposta humana, para o histórico e a IA verem o que já foi dito. Não dispara resposta automática.
+ * @param {{ phone: string, text: string, waId?: string }} input
+ */
+export function recordOutgoingFromPhone({ phone, text, waId }) {
+  const clean = String(phone || '').replace(/\D/g, '');
+  const body = String(text || '').trim();
+  if (!clean || !body) return null;
+  if (waId && db.prepare("SELECT 1 FROM messages WHERE json_extract(meta_json, '$.waId') = ? LIMIT 1").get(waId)) {
+    return { duplicate: true };
+  }
+  const now = new Date().toISOString();
+  let contact = db.prepare('SELECT * FROM contacts WHERE phone = ?').get(clean);
+  if (!contact) {
+    const cid = uid('cnt');
+    db.prepare(
+      "INSERT INTO contacts (id, name, phone, stage, niche, deal_value, dossier_json, last_message_at, created_at) VALUES (?, ?, ?, 'novo', 'geral', 0, '{}', ?, ?)"
+    ).run(cid, `Lead ${clean.slice(-4)}`, clean, now, now);
+    contact = db.prepare('SELECT * FROM contacts WHERE id = ?').get(cid);
+  }
+  const id = uid('msg');
+  db.prepare(
+    "INSERT INTO messages (id, contact_id, sender, agent_name, body, meta_json, created_at) VALUES (?, ?, 'human', 'Celular', ?, ?, ?)"
+  ).run(id, contact.id, body, JSON.stringify({ waId: waId || null, fromPhone: true, sent: true }), now);
+  db.prepare('UPDATE contacts SET last_message_at = ? WHERE id = ?').run(now, contact.id);
+  return { contactId: contact.id, messageId: id };
+}
+
+/**
  * @param {{ phone: string, name?: string, text: string, waId?: string, send: (text: string) => Promise<any> }} input
  */
 export async function handleInboundMessage({ phone, name, text, waId, send }) {

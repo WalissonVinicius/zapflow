@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import makeWASocket, { DisconnectReason, useMultiFileAuthState, fetchLatestBaileysVersion } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import QRCode from 'qrcode';
-import { handleInboundMessage } from './inbound.mjs';
+import { handleInboundMessage, recordOutgoingFromPhone } from './inbound.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const AUTH_DIR = path.resolve(__dirname, '..', 'data', 'baileys-auth');
@@ -16,6 +16,16 @@ let connectedUser = null;
 let lastError = null;
 let reconnectTries = 0;
 let manualStop = false;
+
+// Ids das mensagens que o próprio ZapFlow enviou: elas voltam no messages.upsert como fromMe
+// e não podem ser salvas de novo como "enviadas pelo celular".
+const sentByZapFlow = new Set();
+function rememberSent(result) {
+  const id = result?.key?.id;
+  if (!id) return;
+  sentByZapFlow.add(id);
+  if (sentByZapFlow.size > 1000) sentByZapFlow.delete(sentByZapFlow.values().next().value);
+}
 
 export function getWhatsAppStatus() {
   return {
@@ -97,11 +107,25 @@ export async function connectWhatsApp() {
     });
 
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
-      if (type !== 'notify') return;
+      if (type !== 'notify' && type !== 'append') return;
       for (const m of messages) {
-        if (!m.message || m.key.fromMe) continue;
+        if (!m.message) continue;
         const remoteJid = m.key.remoteJid || '';
         if (!remoteJid || remoteJid.endsWith('@g.us') || remoteJid === 'status@broadcast') continue;
+
+        // Resposta digitada no celular (ou no WhatsApp Web) pelo atendente: entra na conversa como "human".
+        if (m.key.fromMe) {
+          const outText = m.message.conversation || m.message.extendedTextMessage?.text || '';
+          // Em conversa @lid o número do cliente não vem na chave (senderPn é o nosso); sem ele, não dá para achar o contato.
+          if (!outText.trim() || sentByZapFlow.has(m.key.id) || remoteJid.endsWith('@lid')) continue;
+          try {
+            recordOutgoingFromPhone({ phone: remoteJid.replace(/[:@].+$/, ''), text: outText, waId: m.key.id });
+          } catch (err) {
+            console.error('[baileys] erro ao salvar mensagem enviada pelo celular:', err?.message || err);
+          }
+          continue;
+        }
+        if (type !== 'notify') continue;
 
         const body =
           m.message.conversation ||
@@ -120,7 +144,7 @@ export async function connectWhatsApp() {
             text: body,
             waId: m.key.id,
             send: async (text) => {
-              if (sock && status === 'connected') await sock.sendMessage(remoteJid, { text });
+              if (sock && status === 'connected') rememberSent(await sock.sendMessage(remoteJid, { text }));
             },
           });
         } catch (err) {
@@ -160,7 +184,7 @@ export async function sendWhatsAppText(phone, text) {
     return { sentViaWhatsApp: false, reason: 'WhatsApp não conectado (salvo na inbox local).' };
   }
   try {
-    await sock.sendMessage(`${clean}@s.whatsapp.net`, { text });
+    rememberSent(await sock.sendMessage(`${clean}@s.whatsapp.net`, { text }));
     return { sentViaWhatsApp: true };
   } catch (err) {
     return { sentViaWhatsApp: false, reason: err.message };
@@ -174,11 +198,12 @@ export async function sendWhatsAppAudio(phone, filePath) {
   }
   try {
     const buf = fs.readFileSync(filePath);
-    await sock.sendMessage(`${clean}@s.whatsapp.net`, {
+    const sent = await sock.sendMessage(`${clean}@s.whatsapp.net`, {
       audio: buf,
       mimetype: 'audio/mpeg',
       ptt: true,
     });
+    rememberSent(sent);
     return { sentViaWhatsApp: true };
   } catch (err) {
     return { sentViaWhatsApp: false, reason: err.message };
