@@ -214,6 +214,8 @@ function createRateLimiter({ windowMs, max }) {
 
 const authRateLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
 const apiRateLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 400 });
+// O /mcp fica fora da /api; sem limite, dava para testar tokens sem parar.
+export const mcpRateLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 120 });
 
 // --- Security Headers Middleware ---
 export function securityHeadersMiddleware(req, res, next) {

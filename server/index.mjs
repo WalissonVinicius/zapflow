@@ -10,6 +10,7 @@ import {
   strictCorsMiddleware,
   requireAuthMiddleware,
   registerAuthRoutes,
+  mcpRateLimiter,
 } from './auth-security.mjs';
 import {
   callBYOK,
@@ -73,7 +74,7 @@ const MEDIA_DIR = path.resolve(__dirname, '..', 'data', 'media');
 fs.mkdirSync(MEDIA_DIR, { recursive: true });
 
 // --- MCP Endpoint (JSON-RPC 2.0 + Bearer token) ---
-app.post('/mcp', handleMcpRequest);
+app.post('/mcp', mcpRateLimiter, handleMcpRequest);
 app.get('/api/mcp/info', (_req, res) => {
   res.json({
     endpoint: `http://127.0.0.1:${PORT}/mcp`,
