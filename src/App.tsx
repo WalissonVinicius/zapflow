@@ -320,6 +320,8 @@ export default function App() {
   const [showNewMeetForm, setShowNewMeetForm] = useState(false);
   const [sidebarMini, setSidebarMini] = useState(false);
   const [showContactPanel, setShowContactPanel] = useState(true);
+  // No celular a lista e a conversa ocupam a tela inteira, uma de cada vez.
+  const [mobileConversationOpen, setMobileConversationOpen] = useState(false);
   const [recordingMic, setRecordingMic] = useState(false);
   const [recSeconds, setRecSeconds] = useState(0);
   const [uploadingMedia, setUploadingMedia] = useState(false);
@@ -1623,7 +1625,7 @@ export default function App() {
         {/* TELA 1: CONVERSAS — Inbox Pro em 3 colunas (com painel direito recolhível + foto + gravar voz) */}
         {tab === 'inbox' && (
           <div className="miolo-flush">
-            <div className={`prontuario-grid ${showContactPanel ? '' : 'sem-ficha'}`}>
+            <div className={`prontuario-grid ${showContactPanel ? '' : 'sem-ficha'} ${mobileConversationOpen ? 'mostra-conversa' : ''}`}>
               {/* COLUNA 1: Lista de conversas */}
               <section className="prontuario-lista" aria-label="Lista de conversas">
                 <div className="inbox-list-head">
@@ -1696,7 +1698,14 @@ export default function App() {
                       key={c.id}
                       type="button"
                       className={`fio-item ${selectedContactId === c.id ? 'active' : ''}`}
-                      onClick={() => setSelectedContactId(c.id)}
+                      onClick={() => {
+                        setSelectedContactId(c.id);
+                        setMobileConversationOpen(true);
+                        // No celular, a conversa aberta ocupa a tela: rola até ela para o campo de digitar ficar visível.
+                        if (window.matchMedia('(max-width: 768px)').matches) {
+                          requestAnimationFrame(() => document.querySelector('.prontuario-grid')?.scrollIntoView({ block: 'start' }));
+                        }
+                      }}
                     >
                       {renderAgentAvatar(c.name, idx)}
                       <div className="fio-body">
@@ -1721,6 +1730,9 @@ export default function App() {
                   <>
                     <div className="conversa-cabecalho">
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <button className="btn btn-quieto so-celular" type="button" onClick={() => setMobileConversationOpen(false)}>
+                          ← Conversas
+                        </button>
                         <button
                           className="btn btn-quieto"
                           type="button"
@@ -1933,7 +1945,7 @@ export default function App() {
                             onClick={handleSendAudio}
                             title="Gerar nota de voz com a voz IA selecionada"
                           >
-                            <Sparkles size={13} /> {sendingAudio ? 'Gerando...' : 'Áudio IA'}
+                            <Sparkles size={13} /> <span className="composer-ai-audio-label">{sendingAudio ? 'Gerando...' : 'Áudio IA'}</span>
                           </button>
                           <button
                             className="composer-send-btn"
