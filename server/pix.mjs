@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import QRCode from 'qrcode';
 
 // Gerador real de Pix BR Code padrão BACEN (EMVCo + CRC16-CCITT 0x1021)
@@ -27,7 +28,8 @@ function crc16ccitt(payload) {
   return crc.toString(16).toUpperCase().padStart(4, '0');
 }
 
-export async function generatePixCharge({ key, merchantName, city, amount, txid = 'ZAPFLOW', description = '' }) {
+// txid (campo 62-05) identifica a cobrança no extrato: tem que ser único para dar para conciliar.
+export async function generatePixCharge({ key, merchantName, city, amount, txid = `ZF${crypto.randomBytes(10).toString('hex').toUpperCase()}`, description = '' }) {
   const cleanKey = String(key || '').trim();
   if (!cleanKey) {
     return { ok: false, error: 'Configure sua chave Pix em Conexões antes de gerar cobranças.' };
@@ -35,7 +37,7 @@ export async function generatePixCharge({ key, merchantName, city, amount, txid 
 
   const name = stripAccents(merchantName || 'ZAPFLOW').slice(0, 25) || 'ZAPFLOW';
   const cityClean = stripAccents(city || 'SAO PAULO').slice(0, 15) || 'SAO PAULO';
-  const cleanTxid = stripAccents(txid || 'ZAPFLOW').replace(/[^a-zA-Z0-9]/g, '').slice(0, 25) || 'ZAPFLOW';
+  const cleanTxid = stripAccents(txid).replace(/[^a-zA-Z0-9]/g, '').slice(0, 25) || `ZF${crypto.randomBytes(10).toString('hex').toUpperCase()}`;
   const desc = stripAccents(description).slice(0, 40);
 
   let merchantAccount = tlv('00', 'br.gov.bcb.pix') + tlv('01', cleanKey);
@@ -70,6 +72,7 @@ export async function generatePixCharge({ key, merchantName, city, amount, txid 
     key: cleanKey,
     merchantName: name,
     city: cityClean,
+    txid: cleanTxid,
     description: description || 'Cobrança Pix',
   };
 }

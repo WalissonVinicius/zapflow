@@ -220,11 +220,13 @@ export function registerFinanceV3Routes(app) {
     if (!key) return res.status(400).json({ ok: false, error: 'Configure sua chave Pix primeiro.' });
     if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ ok: false, error: 'Informe um valor maior que zero.' });
 
+    const id = uid('pixc');
     const pix = await generatePixCharge({
       key,
       merchantName: pixCfg.merchantName || 'ZAPFLOW',
       city: pixCfg.city || 'SAO PAULO',
       amount,
+      txid: id, // o mesmo id da cobrança, sem "_": dá para achar no extrato
       description: b.description || 'Cobrança ZapFlow',
     });
     if (!pix.ok) return res.status(400).json(pix);
@@ -252,7 +254,6 @@ export function registerFinanceV3Routes(app) {
       entryId = created.entries[0]?.id || null;
     }
 
-    const id = uid('pixc');
     db.prepare(
       `INSERT INTO fin_pix_charges (id, entry_id, order_id, contact_id, amount_cents, paid_cents, pix_key, br_code, txid, description, status, due_date, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 'qr_generated', ?, ?, ?)`
