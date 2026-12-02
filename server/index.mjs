@@ -1432,13 +1432,33 @@ app.patch('/api/orders/:id', (req, res) => {
     const nextQty = quantity !== undefined ? Math.max(1, Number(quantity) || 1) : cur.quantity;
     const nextAmount = total_amount !== undefined ? Number(total_amount) : cur.total_amount;
     const nextNotes = notes !== undefined ? String(notes) : cur.notes;
-    db.prepare('UPDATE orders SET quantity = ?, total_amount = ?, notes = ?, updated_at = ? WHERE id = ?').run(
-      nextQty,
-      nextAmount,
-      nextNotes,
-      new Date().toISOString(),
-      cur.id
-    );
+    const latest = db.prepare('SELECT * FROM orders WHERE id = ?').get(cur.id);
+    const stockTouched = latest.product_id && ['reserved', 'deducted'].includes(latest.stock_state);
+    try {
+      db.exec('BEGIN');
+      // Quantidade mudou com estoque já reservado/baixado: desfaz o movimento da quantidade
+      // antiga e refaz com a nova (o retrato de composição/custo é refeito junto).
+      if (stockTouched && nextQty !== Number(latest.quantity)) {
+        applyOrderStockLifecycle(latest, 'canceled', { actor: 'owner', skipTransaction: true });
+        db.prepare('DELETE FROM order_item_snapshots WHERE order_id = ?').run(cur.id);
+        const reopened = { ...db.prepare('SELECT * FROM orders WHERE id = ?').get(cur.id), quantity: nextQty };
+        const redo = applyOrderStockLifecycle(reopened, 'created', { actor: 'owner', skipTransaction: true });
+        if (latest.stock_state === 'deducted' && redo.stockState !== 'deducted') {
+          applyOrderStockLifecycle({ ...reopened, stock_state: redo.stockState }, 'confirmed', { actor: 'owner', skipTransaction: true });
+        }
+      }
+      db.prepare('UPDATE orders SET quantity = ?, total_amount = ?, notes = ?, updated_at = ? WHERE id = ?').run(
+        nextQty,
+        nextAmount,
+        nextNotes,
+        new Date().toISOString(),
+        cur.id
+      );
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      return res.status(400).json({ ok: false, error: err.message });
+    }
     // Se houver título financeiro ainda sem pagamento, mantém o valor sincronizado
     const entry = db.prepare("SELECT * FROM fin_entries WHERE origin_type = 'order' AND (order_id = ? OR origin_ref_id = ?)").get(cur.id, cur.id);
     if (entry && Number(entry.paid_cents || 0) === 0 && entry.status !== 'canceled') {
