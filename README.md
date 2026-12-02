@@ -253,18 +253,13 @@ O WhatsApp precisa ser pareado com a sessão local. As credenciais OAuth e de pr
 | `npm run build` | Gera a interface de produção em `dist/`. |
 | `npm run typecheck` | Verifica os tipos TypeScript sem emitir arquivos. |
 | `npm start` | Inicia o servidor Express e serve a aplicação. |
+| `npm test` | Roda todos os `scripts/test-*.mjs`, cada um isolado e com o banco em memória. |
 
-Os testes de regressão existentes são scripts independentes em `scripts/` e devem ser executados com Node, por exemplo:
+Os testes de regressão são scripts independentes em `scripts/`. Para rodar um só:
 
 ```bash
 NODE_ENV=test ZAPFLOW_TEST_MEMORY=1 node scripts/test-finance-3.0.mjs
-NODE_ENV=test ZAPFLOW_TEST_MEMORY=1 node scripts/test-tracking-3.0.mjs
-NODE_ENV=test ZAPFLOW_TEST_MEMORY=1 node scripts/test-catalog-3.0.mjs
-NODE_ENV=test ZAPFLOW_TEST_MEMORY=1 node scripts/test-final-polish-01.mjs
-NODE_ENV=test ZAPFLOW_TEST_MEMORY=1 node scripts/test-final-polish-03.mjs
 ```
-
-Os scripts de teste mais recentes usam uma base em memória quando executados com a configuração de teste prevista no próprio script. Não há comando `npm test` declarado no momento.
 
 ## Estrutura do projeto
 
