@@ -759,18 +759,23 @@ export default function App() {
 
   const handleSendMessage = async () => {
     if (!selectedContact || !composerText.trim()) return;
+    const text = composerText;
     setSending(true);
     try {
       const res = await fetch(`/api/contacts/${selectedContact.id}/send`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: composerText, mode: sendMode }),
+        body: JSON.stringify({ text, mode: sendMode }),
       });
-      const out = await res.json();
-      setComposerText('');
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(out.error || `o servidor respondeu ${res.status}`);
+      // Só limpa depois de salvo, e só se a pessoa não começou a digitar outra coisa.
+      setComposerText((cur) => (cur === text ? '' : cur));
       await Promise.all([loadMessages(selectedContact.id), loadBootstrap()]);
       if (out.simulated) showToast(`Respondido por ${out.aiReply?.agentName || 'Agente IA'}`);
       else showToast(out.sentViaWhatsApp ? 'Mensagem enviada no WhatsApp' : 'Salvo na conversa (ligue o QR para envio real)');
+    } catch (err) {
+      showToast(`Não foi possível enviar (${err instanceof Error ? err.message : 'erro de rede'}). O texto continua no campo.`);
     } finally {
       setSending(false);
     }
