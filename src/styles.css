@@ -58,8 +58,8 @@
   --info-suave: #ebf3ff;
 
   /* Tipografia geométrica moderna (ZERO serifada) */
-  --fonte-titulo: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --fonte-texto: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --fonte-titulo: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --fonte-texto: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   --fonte-mono: 'IBM Plex Mono', ui-monospace, monospace;
 
   /* Raios generosos */
