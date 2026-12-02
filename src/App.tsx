@@ -632,10 +632,22 @@ export default function App() {
     });
   }, [dashDays]);
 
+  // Conversa aberta agora: resposta atrasada de outra conversa (troca rápida de contato) é descartada.
+  const openContactRef = useRef(selectedContactId);
+  useEffect(() => {
+    openContactRef.current = selectedContactId;
+  }, [selectedContactId]);
+
   const loadMessages = async (cid: string) => {
     if (!cid) return;
-    const res = await fetch(`/api/contacts/${cid}/messages`);
-    setMessages(await res.json());
+    try {
+      const res = await fetch(`/api/contacts/${cid}/messages`);
+      if (!res.ok) return; // mantém o que já está na tela em vez de quebrar o .map com um objeto de erro
+      const list = await res.json();
+      if (cid === openContactRef.current && Array.isArray(list)) setMessages(list);
+    } catch {
+      // Falha de rede: mantém as mensagens que já estão na tela.
+    }
   };
 
   useEffect(() => {
