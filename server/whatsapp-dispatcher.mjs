@@ -1,7 +1,25 @@
 import crypto from 'crypto';
-import { getSetting } from './db.mjs';
+import { getSetting, setSetting } from './db.mjs';
 import { getDecryptedConnectionConfig } from './garimpo-system.mjs';
 import { sendWhatsAppText as sendBaileysText, getWhatsAppStatus } from './baileys.mjs';
+
+// Segredo do webhook: vai na URL cadastrada no gateway (?token=) ou no header X-ZapFlow-Token.
+// Sem ele (ou sem a assinatura da Meta), qualquer um que alcançasse o servidor injetava mensagens
+// e fazia o número conectado responder para qualquer telefone.
+export function getWebhookToken() {
+  let t = String(getSetting('webhook_token', '') || '');
+  if (!t) {
+    t = 'zwh_' + crypto.randomBytes(20).toString('hex');
+    setSetting('webhook_token', t);
+  }
+  return t;
+}
+
+function hasValidWebhookToken(req) {
+  const provided = String(req.query?.token || req.headers['x-zapflow-token'] || '');
+  const t = getWebhookToken();
+  return provided.length === t.length && crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(t));
+}
 
 function cleanDigits(phone) {
   return String(phone || '').replace(/\D/g, '');
@@ -186,16 +204,28 @@ export function registerWhatsAppWebhookRoutes(app, { onIncomingMessage }) {
     return res.status(403).json({ error: 'Verify token inválido para o webhook da Meta.' });
   });
 
+  // URL do webhook com o token, para o painel (rota autenticada: só a /api/whatsapp/webhook é pública).
+  app.get('/api/whatsapp/webhook-info', (req, res) => {
+    res.json({ ok: true, token: getWebhookToken(), path: '/api/whatsapp/webhook' });
+  });
+
   // Official Meta Cloud API Webhook Receiver (+ generic JSON webhook for Evolution/Z-API/WAHA)
   app.post('/api/whatsapp/webhook', async (req, res) => {
     try {
       const cfg = getDecryptedConnectionConfig('whatsapp', 'meta');
       const sig = req.headers['x-hub-signature-256'];
+      // Aceita a assinatura da Meta (com o App Secret configurado) OU o token do webhook. Antes, sem o
+      // header de assinatura, nada era conferido.
+      let signedByMeta = false;
       if (cfg.appSecret && sig && req.body) {
         const expected = 'sha256=' + crypto.createHmac('sha256', cfg.appSecret).update(req.rawBody || Buffer.from(JSON.stringify(req.body))).digest('hex');
         if (String(sig).length !== expected.length || !crypto.timingSafeEqual(Buffer.from(String(sig)), Buffer.from(expected))) {
           return res.status(401).json({ error: 'Assinatura X-Hub-Signature-256 inválida.' });
         }
+        signedByMeta = true;
+      }
+      if (!signedByMeta && !hasValidWebhookToken(req)) {
+        return res.status(401).json({ error: 'Webhook sem assinatura da Meta e sem token válido. Use a URL mostrada em Conexões → WhatsApp.' });
       }
 
       const body = req.body || {};
