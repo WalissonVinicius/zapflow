@@ -63,25 +63,13 @@ import {
   X,
 } from 'lucide-react';
 import type { AgentSkillItem, BootstrapData, ChatMessage, Contact, OrderItem } from './types';
-import { WorkflowCanvas } from './components/WorkflowCanvas';
 import { VoiceMessagePlayer } from './components/VoiceMessagePlayer';
 import { ZapFlowLogo } from './components/ZapFlowLogo';
-import { CustomersModule } from './components/CustomersModule';
-import { TrackingModule } from './components/TrackingModule';
-import { FinanceModule } from './components/FinanceModule';
-import { KanbanModule } from './components/KanbanModule';
-import { AgendaModule } from './components/AgendaModule';
-import { CatalogModule } from './components/CatalogModule';
-import { NicheCrmHub } from './components/NicheCrmHub';
 import { emitZapFlowSync, subscribeZapFlowSync } from './lib/liveSync';
-import { ConsultChat } from './components/ConsultChat';
 import { AGENT_SKILLS } from './agent-skills';
-import { ProposalsModule } from './components/ProposalsModule';
-import { ConnectionsHub, type SystemSubTab } from './components/ConnectionsHub';
+import type { SystemSubTab } from './components/ConnectionsHub';
 import { copyToClipboard } from './lib/clipboard';
 import { OnboardingWizard } from './components/OnboardingWizard';
-import { OperationsRoom } from './components/OperationsRoom';
-import { PedagioModule } from './components/PedagioModule';
 import { AutoReplyPanel } from './components/AutoReplyPanel';
 import { TextoWhatsapp, Selo, EtiquetaAutomatica, EtiquetaIa, rotuloDia, mesmoDia, hora as horaWa } from './components/WhatsAppChat';
 import { AuthGate, type AuthUser } from './components/AuthGate';
@@ -91,6 +79,25 @@ import {
   openProposalsExecutiveReport,
 } from './lib/executive-report-pdf';
 import { restoreSavedThemeOnBoot } from './lib/pagecraft-themes';
+
+// Cada tela pesada vira um arquivo JS separado, baixado só quando a tela é aberta.
+// Antes tudo ia num JS único de ~1,25 MB no primeiro acesso.
+function lazyNamed<M, K extends keyof M>(load: () => Promise<M>, key: K): M[K] {
+  return React.lazy(async () => ({ default: (await load())[key] as React.ComponentType<any> })) as unknown as M[K];
+}
+const WorkflowCanvas = lazyNamed(() => import('./components/WorkflowCanvas'), 'WorkflowCanvas');
+const CustomersModule = lazyNamed(() => import('./components/CustomersModule'), 'CustomersModule');
+const TrackingModule = lazyNamed(() => import('./components/TrackingModule'), 'TrackingModule');
+const FinanceModule = lazyNamed(() => import('./components/FinanceModule'), 'FinanceModule');
+const KanbanModule = lazyNamed(() => import('./components/KanbanModule'), 'KanbanModule');
+const AgendaModule = lazyNamed(() => import('./components/AgendaModule'), 'AgendaModule');
+const CatalogModule = lazyNamed(() => import('./components/CatalogModule'), 'CatalogModule');
+const NicheCrmHub = lazyNamed(() => import('./components/NicheCrmHub'), 'NicheCrmHub');
+const ConsultChat = lazyNamed(() => import('./components/ConsultChat'), 'ConsultChat');
+const ProposalsModule = lazyNamed(() => import('./components/ProposalsModule'), 'ProposalsModule');
+const OperationsRoom = lazyNamed(() => import('./components/OperationsRoom'), 'OperationsRoom');
+const PedagioModule = lazyNamed(() => import('./components/PedagioModule'), 'PedagioModule');
+const ConnectionsHub = lazyNamed(() => import('./components/ConnectionsHub'), 'ConnectionsHub');
 import {
   AudioWave,
   EnergyBar,
@@ -1376,6 +1383,7 @@ export default function App() {
           </div>
         </header>
 
+        <React.Suspense fallback={<div className="tela-carregando" role="status">Carregando…</div>}>
         {/* TELA 0: DASHBOARD — Fonte única unificada com o Financeiro 3.0 */}
         {tab === 'dashboard' && (() => {
           const um = data.unifiedMetrics;
@@ -3068,6 +3076,7 @@ export default function App() {
             }}
           />
         )}
+        </React.Suspense>
       </main>
 
       {showOnboarding && (
