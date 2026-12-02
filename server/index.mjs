@@ -1355,6 +1355,9 @@ app.post('/api/orders', (req, res) => {
   let prod = product_id ? db.prepare('SELECT * FROM products WHERE id = ?').get(product_id) : null;
   const finalItem = item_name || prod?.name || 'Pedido';
   const finalAmount = total_amount !== undefined && total_amount !== '' ? Number(total_amount) : (prod ? Number(prod.price) * qty : 0);
+  if (!Number.isFinite(finalAmount) || finalAmount < 0) {
+    return res.status(400).json({ ok: false, error: 'Valor do pedido inválido: informe um número maior ou igual a zero.' });
+  }
   const finalCustomer = customer_name || (contact_id ? db.prepare('SELECT name FROM contacts WHERE id = ?').get(contact_id)?.name : '') || 'Cliente avulso';
 
   const id = uid('ord');
@@ -1412,6 +1415,10 @@ app.patch('/api/orders/:id', (req, res) => {
   const cur = db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id);
   if (!cur) return res.status(404).json({ ok: false, error: 'Pedido não encontrado' });
   const { op_stage, notes, quantity, total_amount, toIndex } = req.body || {};
+  // Valida antes de mexer em etapa/estoque, para não aplicar metade do PATCH.
+  if (total_amount !== undefined && !(Number.isFinite(Number(total_amount)) && Number(total_amount) >= 0)) {
+    return res.status(400).json({ ok: false, error: 'Valor do pedido inválido: informe um número maior ou igual a zero.' });
+  }
 
   let moveResult = null;
   if (op_stage !== undefined && op_stage !== cur.op_stage) {
