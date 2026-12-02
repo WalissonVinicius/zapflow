@@ -9,7 +9,7 @@
 Atendimento, funil, Pix, agenda e agentes de IA no mesmo lugar, sem mensalidade.
 
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-22c55e?style=flat-square)](./LICENSE)
-[![Node 20+](https://img.shields.io/badge/node-20%2B-3b82f6?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
+[![Node 22.13+](https://img.shields.io/badge/node-22.13%2B-3b82f6?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
 [![React 19](https://img.shields.io/badge/react-19-4f46e5?style=flat-square&logo=react&logoColor=white)](https://react.dev)
 [![WhatsApp](https://img.shields.io/badge/WhatsApp-QR%20%2B%20API%20oficial-25D366?style=flat-square&logo=whatsapp&logoColor=white)](#whatsapp)
 [![Open source](https://img.shields.io/badge/open%20source-0800-d8f852?style=flat-square)](#)
