@@ -219,7 +219,28 @@ export function registerWhatsAppWebhookRoutes(app, { onIncomingMessage }) {
         return res.status(200).json({ ok: true, provider: 'meta' });
       }
 
-      // 2) Generic webhook payload (Evolution / Z-API / UAZAPI / WAHA)
+      // 2) WAHA (qualquer motor: WEBJS, NOWEB, GOWS):
+      //    { event: 'message', session, payload: { id, from: '5566...@c.us', fromMe, body } }
+      //    https://waha.devlike.pro/docs/how-to/events/
+      if (typeof body.event === 'string' && body.payload && typeof body.payload === 'object') {
+        const p = body.payload;
+        const jid = String(p.from || '');
+        // @lid não traz o número do cliente; grupos e status não são conversa de atendimento.
+        const direct = jid.endsWith('@c.us') || jid.endsWith('@s.whatsapp.net');
+        if (body.event === 'message' && !p.fromMe && direct && p.body && typeof onIncomingMessage === 'function') {
+          const phone = cleanDigits(jid.split('@')[0]);
+          await onIncomingMessage({
+            phone,
+            name: p._data?.notifyName || p._data?.pushName || phone,
+            text: String(p.body),
+            waId: p.id,
+            provider: 'waha',
+          });
+        }
+        return res.status(200).json({ ok: true, provider: 'waha' });
+      }
+
+      // 3) Generic webhook payload (Evolution / Z-API / UAZAPI)
       const phone = cleanDigits(body.phone || body.from || body.data?.key?.remoteJid || '');
       const text =
         body.text?.message ||
