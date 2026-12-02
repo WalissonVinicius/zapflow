@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { db, getSetting, setSetting, uid } from './db.mjs';
+import { db, getSetting, localDate, setSetting, uid } from './db.mjs';
 import { handleInboundMessage, getAutoReplyConfig, saveAutoReplyConfig, pickRuleReply } from './inbound.mjs';
 import {
   securityHeadersMiddleware,
@@ -159,13 +159,13 @@ app.get('/api/kanban/history', (req, res) => {
 });
 
 function computeDailyClose() {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
   const fin1d = computeFinancialOverview({ days: 1 });
   const fin30d = computeFinancialOverview({ days: 30 });
   const allOrders = db.prepare("SELECT * FROM orders WHERE op_stage != 'cancelado' ORDER BY created_at DESC").all();
-  const todayOrders = allOrders.filter((o) => String(o.created_at || '').startsWith(today));
+  const todayOrders = allOrders.filter((o) => o.created_at && localDate(o.created_at) === today);
   const allExpenses = db.prepare('SELECT * FROM expenses ORDER BY created_at DESC').all();
-  const todayExpenses = allExpenses.filter((e) => String(e.created_at || '').startsWith(today));
+  const todayExpenses = allExpenses.filter((e) => e.created_at && localDate(e.created_at) === today);
 
   // Alinhado com Financeiro 3.0: diferencia caixa efetivo de competência/faturamento
   const totalSales = Number(fin1d.summary?.billedBrl ?? 0);

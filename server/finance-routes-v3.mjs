@@ -1,7 +1,7 @@
 /**
  * ZapFlow Financeiro 3.0 — Rotas HTTP (/api/finance/v3/*)
  */
-import { db, getSetting, uid } from './db.mjs';
+import { db, getSetting, localDate, uid } from './db.mjs';
 import { generatePixCharge } from './pix.mjs';
 import {
   fromCents,
@@ -241,7 +241,7 @@ export function registerFinanceV3Routes(app) {
           category_id: 'cat_sales',
           category_name: 'Vendas & Pedidos',
           amount_cents: amountCents,
-          due_date: b.due_date || now.slice(0, 10),
+          due_date: b.due_date || localDate(),
           contact_id: b.contact_id || null,
           order_id: b.order_id || null,
           origin_type: 'pix',
@@ -256,7 +256,7 @@ export function registerFinanceV3Routes(app) {
     db.prepare(
       `INSERT INTO fin_pix_charges (id, entry_id, order_id, contact_id, amount_cents, paid_cents, pix_key, br_code, txid, description, status, due_date, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 'qr_generated', ?, ?, ?)`
-    ).run(id, entryId, b.order_id || null, b.contact_id || null, amountCents, key, pix.brCode, pix.txid || '', pix.description || '', b.due_date || now.slice(0, 10), now, now);
+    ).run(id, entryId, b.order_id || null, b.contact_id || null, amountCents, key, pix.brCode, pix.txid || '', pix.description || '', b.due_date || localDate(), now, now);
 
     logFinanceAudit('pix_charge', id, 'qr_generated', { actor: 'owner', after: { amountCents, entryId } });
     res.status(201).json({

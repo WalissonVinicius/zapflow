@@ -192,6 +192,13 @@ export function setSetting(key, value) {
   db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, serialized);
 }
 
+// Data "YYYY-MM-DD" no fuso da operação. O servidor costuma rodar em UTC, e
+// toISOString().slice(0, 10) vira o dia seguinte a partir das 21h de Brasília.
+export const OPERATION_TZ = 'America/Sao_Paulo';
+export function localDate(d = new Date()) {
+  return new Date(d).toLocaleDateString('en-CA', { timeZone: OPERATION_TZ });
+}
+
 export function uid(prefix = 'id') {
   return `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
 }
