@@ -17,6 +17,40 @@ let lastError = null;
 let reconnectTries = 0;
 let manualStop = false;
 
+// Fila de envio: o WhatsApp bane número que dispara várias mensagens no mesmo segundo, sem
+// "digitando...". Aqui sai uma mensagem por vez, com "digitando..." proporcional ao texto e
+// um intervalo variável entre uma e outra.
+const SEND_GAP_MS = 1200; // intervalo mínimo entre duas mensagens
+const SEND_GAP_JITTER_MS = 800; // + até isso, aleatório
+const TYPING_MS_PER_CHAR = 35;
+const TYPING_MAX_MS = 4000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Executa as tarefas uma de cada vez, esperando gap() depois de cada uma. Uma falha não trava a fila. */
+export function createSendQueue(gap = () => SEND_GAP_MS + Math.random() * SEND_GAP_JITTER_MS) {
+  let tail = Promise.resolve();
+  return (task) => {
+    const run = tail.then(task);
+    tail = run.catch(() => {}).then(() => sleep(gap()));
+    return run;
+  };
+}
+const enqueueSend = createSendQueue();
+
+function humanSend(jid, content, textLength = 0) {
+  return enqueueSend(async () => {
+    if (!sock || status !== 'connected') throw new Error('WhatsApp não conectado (salvo na inbox local).');
+    try {
+      await sock.sendPresenceUpdate('composing', jid);
+    } catch {}
+    await sleep(Math.min(TYPING_MAX_MS, 500 + textLength * TYPING_MS_PER_CHAR));
+    try {
+      await sock.sendPresenceUpdate('paused', jid);
+    } catch {}
+    return sock.sendMessage(jid, content);
+  });
+}
+
 export function getWhatsAppStatus() {
   return {
     status,
@@ -120,7 +154,7 @@ export async function connectWhatsApp() {
             text: body,
             waId: m.key.id,
             send: async (text) => {
-              if (sock && status === 'connected') await sock.sendMessage(remoteJid, { text });
+              if (sock && status === 'connected') await humanSend(remoteJid, { text }, text.length);
             },
           });
         } catch (err) {
@@ -160,7 +194,7 @@ export async function sendWhatsAppText(phone, text) {
     return { sentViaWhatsApp: false, reason: 'WhatsApp não conectado (salvo na inbox local).' };
   }
   try {
-    await sock.sendMessage(`${clean}@s.whatsapp.net`, { text });
+    await humanSend(`${clean}@s.whatsapp.net`, { text }, String(text).length);
     return { sentViaWhatsApp: true };
   } catch (err) {
     return { sentViaWhatsApp: false, reason: err.message };
@@ -174,7 +208,7 @@ export async function sendWhatsAppAudio(phone, filePath) {
   }
   try {
     const buf = fs.readFileSync(filePath);
-    await sock.sendMessage(`${clean}@s.whatsapp.net`, {
+    await humanSend(`${clean}@s.whatsapp.net`, {
       audio: buf,
       mimetype: 'audio/mpeg',
       ptt: true,
