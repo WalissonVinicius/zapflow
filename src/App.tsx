@@ -552,6 +552,27 @@ export default function App() {
     );
   }, [tab, agentsSubTab, connSubTab, cashSubTab]);
 
+  // A tela aberta fica na URL (?tab=...): o link pode ser compartilhado e o Voltar do navegador
+  // volta para a tela anterior em vez de sair do app. A 1ª sincronização só corrige a URL.
+  const firstNavSync = useRef(true);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('tab') !== tab) {
+      url.searchParams.set('tab', tab);
+      window.history[firstNavSync.current ? 'replaceState' : 'pushState']({ tab }, '', url);
+    }
+    firstNavSync.current = false;
+  }, [tab]);
+
+  useEffect(() => {
+    const onPop = () => {
+      const t = new URLSearchParams(window.location.search).get('tab');
+      setTab(t && NAV_TABS.includes(t as NavTab) ? (t as NavTab) : 'dashboard');
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3200);
