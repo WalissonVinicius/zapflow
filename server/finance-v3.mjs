@@ -391,12 +391,16 @@ export function createFinancialEntry(payload = {}, { actor = 'owner' } = {}) {
   const currency = String(payload.currency || 'BRL').toUpperCase();
   const fx = payload.fx_rate ? Number(payload.fx_rate) : getFxRate(currency)?.rate || 1;
   const origCents = payload.amount_cents !== undefined ? Math.round(Number(payload.amount_cents)) : toCents(payload.amount || 0);
-  if (origCents <= 0) throw new Error('O valor do lançamento deve ser maior que zero.');
+  if (!(origCents > 0)) throw new Error('O valor do lançamento deve ser maior que zero.');
   const amountCents = currency === 'BRL' ? origCents : Math.round(origCents * fx);
 
   const discountCents = payload.discount_cents !== undefined ? Math.round(Number(payload.discount_cents)) : toCents(payload.discount || 0);
   const feeCents = payload.fee_cents !== undefined ? Math.round(Number(payload.fee_cents)) : toCents(payload.fee || 0);
   const taxCents = payload.tax_cents !== undefined ? Math.round(Number(payload.tax_cents)) : toCents(payload.tax || 0);
+  for (const [label, cents] of [['Desconto', discountCents], ['Taxa', feeCents], ['Imposto', taxCents]]) {
+    if (!(cents >= 0)) throw new Error(`${label} não pode ter valor negativo.`);
+  }
+  if (discountCents > amountCents) throw new Error('O desconto não pode ser maior que o valor do lançamento.');
 
   const installments = Math.max(1, Math.min(60, Math.round(Number(payload.installments || 1))));
   const recurrenceRule = ['none', 'weekly', 'monthly', 'quarterly', 'yearly'].includes(payload.recurrence_rule) ? payload.recurrence_rule : 'none';
