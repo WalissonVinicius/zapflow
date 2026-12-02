@@ -614,10 +614,12 @@ export async function getAvailability({ date, durationMinutes = 30, actor = 'own
   const dayEnd = new Date(`${day}T${String(eh || 18).padStart(2, '0')}:${String(em || 0).padStart(2, '0')}:00`);
 
   const busy = [];
-  // 1. Compromissos locais ativos
+  // 1. Compromissos locais ativos. Reunião salva com fuso fica em UTC e pode cair no dia
+  // anterior ou seguinte; busca de D-1 a D+1 e o choque de horário abaixo filtra o resto.
+  const shiftDay = (n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
   const localMeetings = db
-    .prepare("SELECT id, title, scheduled_at, end_at, duration_minutes FROM meetings WHERE status = 'scheduled' AND scheduled_at LIKE ?")
-    .all(`${day}%`);
+    .prepare("SELECT id, title, scheduled_at, end_at, duration_minutes FROM meetings WHERE status = 'scheduled' AND scheduled_at >= ? AND scheduled_at < ?")
+    .all(shiftDay(-1), shiftDay(2));
   for (const m of localMeetings) {
     try {
       const t = normalizeStartEnd(m.scheduled_at, m.duration_minutes || 30);
