@@ -1841,7 +1841,14 @@ export default function App() {
                                 )}
                                 <span className="msg-foot">
                                   {hhmm}
-                                  {!isClient && (auto ? <Check size={14} /> : <CheckCheck size={14} className="wa-check" />)}
+                                  {!isClient &&
+                                    ((m.meta as any)?.sent ?? (m.meta as any)?.sentViaWhatsApp) === false ? (
+                                    <span className="msg-nao-enviada" title={(m.meta as any)?.reason || 'Não enviada pelo WhatsApp.'}>
+                                      <AlertTriangle size={13} aria-hidden="true" /> não enviada
+                                    </span>
+                                  ) : (
+                                    !isClient && <Check size={14} aria-label="enviada" />
+                                  )}
                                 </span>
                               </div>
                             </div>

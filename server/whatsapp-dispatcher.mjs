@@ -149,7 +149,7 @@ export async function sendWhatsAppTextUnified(phone, text) {
 
   // Fallback: Baileys local (não oficial)
   const res = await sendBaileysText(phone, text);
-  return { ...res, provider: 'baileys', official: false };
+  return { ...res, sent: Boolean(res.sentViaWhatsApp), provider: 'baileys', official: false };
 }
 
 export function getWhatsAppStatusUnified() {

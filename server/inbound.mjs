@@ -106,6 +106,27 @@ export function pickRuleReply({ text, name, isNew, lastAutoAt }) {
 
 const lastAuto = new Map(); // contactId -> timestamp da última automática de horário
 
+// Envia sem derrubar o fluxo, mas devolve o resultado (o erro não some).
+async function sendSafely(send, text) {
+  try {
+    return (await send(text)) || {};
+  } catch (err) {
+    console.error('[inbound] falha ao enviar resposta:', err?.message || err);
+    return { sent: false, reason: err?.message || 'Erro ao enviar.' };
+  }
+}
+
+// Grava na mensagem se ela saiu pelo WhatsApp: a conversa mostra "não enviada" em vez de ✓.
+function recordSendResult(messageId, result) {
+  if (!messageId) return;
+  const sent = Boolean(result.sent ?? result.sentViaWhatsApp);
+  db.prepare("UPDATE messages SET meta_json = json_set(meta_json, '$.sent', json(?), '$.reason', ?) WHERE id = ?").run(
+    sent ? 'true' : 'false',
+    sent ? null : result.reason || 'Não enviada pelo WhatsApp.',
+    messageId
+  );
+}
+
 /**
  * @param {{ phone: string, name?: string, text: string, waId?: string, send: (text: string) => Promise<any> }} input
  */
@@ -134,10 +155,11 @@ export async function handleInboundMessage({ phone, name, text, waId, send }) {
   const rule = pickRuleReply({ text: body, name: contact.name, isNew, lastAutoAt: lastAuto.get(contact.id) });
   if (rule) {
     if (rule.kind === 'fora-do-horario') lastAuto.set(contact.id, Date.now());
+    const ruleMsgId = uid('msg');
     db.prepare(
       "INSERT INTO messages (id, contact_id, sender, agent_name, body, meta_json, created_at) VALUES (?, ?, 'ai', 'Resposta automática', ?, ?, ?)"
-    ).run(uid('msg'), contact.id, rule.text, JSON.stringify({ automatica: true, regra: rule.kind }), new Date().toISOString());
-    await send(rule.text).catch(() => {});
+    ).run(ruleMsgId, contact.id, rule.text, JSON.stringify({ automatica: true, regra: rule.kind }), new Date().toISOString());
+    recordSendResult(ruleMsgId, await sendSafely(send, rule.text));
     // Boas-vindas não bloqueia a IA; palavra-chave e fora do horário sim.
     if (rule.kind !== 'boas-vindas') return { contactId: contact.id, rule };
   }
@@ -146,7 +168,7 @@ export async function handleInboundMessage({ phone, name, text, waId, send }) {
   const aiCfg = getSetting('ai_config', {});
   if (cfg.aiFallback && aiCfg.autoReply !== false) {
     const reply = await processIncomingMessage(contact.id, body); // já salva a mensagem da IA
-    if (reply?.replyText) await send(reply.replyText).catch(() => {});
+    if (reply?.replyText) recordSendResult(reply.messageId, await sendSafely(send, reply.replyText));
     return { contactId: contact.id, rule, ai: Boolean(reply?.replyText) };
   }
   return { contactId: contact.id, rule };
